@@ -1,0 +1,338 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState } from "react";
+import {
+  CheckCircle2,
+  XCircle,
+  RotateCcw,
+  Award,
+  HelpCircle,
+  ChevronRight,
+  ArrowRight
+} from "lucide-react";
+import { recordExperimentMistake, triggerNavigateToPage3Mistakes } from "../../experimentMistakes";
+
+export interface ExperimentQuestion {
+  id: string;
+  tag: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+interface ChemExperimentQuizProps {
+  experimentId?: string;
+  experimentTitle: string;
+  field?: string;
+  questions: ExperimentQuestion[];
+  onLogActivity?: (desc: string) => void;
+}
+
+export default function ChemExperimentQuiz({
+  experimentId,
+  experimentTitle,
+  field = "Hoá học",
+  questions,
+  onLogActivity
+}: ChemExperimentQuizProps) {
+  const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
+  const [checkedQuestions, setCheckedQuestions] = useState<Record<string, boolean>>({});
+  const [activeIdx, setActiveIdx] = useState<number>(0);
+
+  const currentQ = questions[activeIdx];
+  const selectedOption = selectedAnswers[currentQ.id];
+  const isChecked = !!checkedQuestions[currentQ.id];
+  const isCorrect = isChecked && selectedOption === currentQ.correctIndex;
+
+  const answeredCount = Object.keys(checkedQuestions).length;
+  const correctCount = questions.filter(
+    (q) => checkedQuestions[q.id] && selectedAnswers[q.id] === q.correctIndex
+  ).length;
+
+  const handleSelectOption = (qId: string, optIdx: number) => {
+    if (checkedQuestions[qId]) return;
+    setSelectedAnswers((prev) => ({ ...prev, [qId]: optIdx }));
+  };
+
+  const handleCheck = () => {
+    if (selectedOption === undefined) return;
+    const nextChecked = { ...checkedQuestions, [currentQ.id]: true };
+    setCheckedQuestions(nextChecked);
+
+    if (selectedOption !== currentQ.correctIndex) {
+      const safeExpId =
+        experimentId ||
+        `chem-${experimentTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 32)}`;
+      recordExperimentMistake({
+        experimentId: safeExpId,
+        experimentTitle,
+        field,
+        subject: "Hoá học",
+        mistakeKey: "chem-quiz-concept",
+        mistakeTitle: `Làm sai bài tập: ${currentQ.tag}`,
+        whereWrong: `Sai tại Câu ${activeIdx + 1} (${currentQ.tag}) trong thí nghiệm "${experimentTitle}" — Bạn chọn phương án ${String.fromCharCode(65 + selectedOption)} thay vì ${String.fromCharCode(65 + currentQ.correctIndex)}.`,
+        explanation: currentQ.explanation,
+        correction: `Ôn lại nội dung "${currentQ.tag}" và luyện tập lại câu hỏi này trên Trang 3.`,
+        capturedQuestion: {
+          id: `captured-${currentQ.id}`,
+          mistakeKey: "chem-quiz-concept",
+          topicLabel: `${experimentTitle} • ${currentQ.tag}`,
+          question: currentQ.question,
+          options: currentQ.options,
+          correctIndex: currentQ.correctIndex,
+          explanation: currentQ.explanation
+        }
+      });
+    }
+
+    if (Object.keys(nextChecked).length === questions.length && onLogActivity) {
+      const finalScore = questions.filter(
+        (q) => nextChecked[q.id] && selectedAnswers[q.id] === q.correctIndex
+      ).length;
+      onLogActivity(
+        `Hoàn thành bài tập thí nghiệm "${experimentTitle}": ${finalScore}/${questions.length} câu đúng`
+      );
+    }
+  };
+
+  const handleResetAll = () => {
+    setSelectedAnswers({});
+    setCheckedQuestions({});
+    setActiveIdx(0);
+  };
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      {/* Left 8 cols: Active Question Card */}
+      <div className="lg:col-span-8 bg-[#05070a] border border-[rgba(0,240,255,0.25)] rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[rgba(0,240,255,0.15)]">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-mono font-bold px-2.5 py-1 rounded bg-bento-accent/15 text-bento-accent border border-bento-accent/30">
+              CÂU {activeIdx + 1} / {questions.length}
+            </span>
+            <span className="text-[11px] font-mono text-[#8b949e] bg-[#0d1117] px-2.5 py-1 rounded border border-[rgba(0,240,255,0.12)]">
+              {currentQ.tag}
+            </span>
+          </div>
+
+          <button
+            onClick={handleResetAll}
+            className="px-2.5 py-1 rounded-lg bg-[#0d1117] border border-[rgba(0,240,255,0.2)] text-[11px] font-mono text-[#8b949e] hover:text-white transition flex items-center gap-1"
+          >
+            <RotateCcw className="h-3 w-3" />
+            Làm lại tất cả
+          </button>
+        </div>
+
+        {/* Question text */}
+        <h3 className="text-sm sm:text-base font-bold text-white leading-relaxed">
+          {currentQ.question}
+        </h3>
+
+        {/* Options */}
+        <div className="space-y-2.5">
+          {currentQ.options.map((opt, idx) => {
+            const isPicked = selectedOption === idx;
+            const isAnswer = currentQ.correctIndex === idx;
+
+            let cardStyle =
+              "bg-[#0d1117] border-[rgba(0,240,255,0.15)] text-slate-200 hover:border-[rgba(0,240,255,0.45)]";
+            if (isChecked) {
+              if (isAnswer) {
+                cardStyle =
+                  "bg-emerald-500/15 border-emerald-400 text-emerald-100";
+              } else if (isPicked) {
+                cardStyle =
+                  "bg-rose-500/15 border-rose-400 text-rose-200";
+              } else {
+                cardStyle =
+                  "bg-[#0d1117]/60 border-[rgba(0,240,255,0.1)] text-[#8b949e]";
+              }
+            } else if (isPicked) {
+              cardStyle =
+                "bg-bento-accent/15 border-bento-accent text-white ring-1 ring-bento-accent/40";
+            }
+
+            const letter = String.fromCharCode(65 + idx);
+            return (
+              <button
+                key={idx}
+                disabled={isChecked}
+                onClick={() => handleSelectOption(currentQ.id, idx)}
+                className={`w-full text-left p-3.5 rounded-xl border transition flex items-start gap-3 ${cardStyle}`}
+              >
+                <span
+                  className={`w-6 h-6 rounded-md text-xs font-mono font-bold flex items-center justify-center shrink-0 border ${
+                    isChecked && isAnswer
+                      ? "bg-emerald-500 text-slate-950 border-emerald-400"
+                      : isChecked && isPicked && !isAnswer
+                      ? "bg-rose-500 text-white border-rose-400"
+                      : isPicked
+                      ? "bg-bento-accent text-slate-950 border-bento-accent"
+                      : "bg-[#05070a] text-[#8b949e] border-[rgba(0,240,255,0.2)]"
+                  }`}
+                >
+                  {letter}
+                </span>
+                <span className="text-xs sm:text-sm leading-relaxed flex-1">
+                  {opt}
+                </span>
+                {isChecked && isAnswer && (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+                )}
+                {isChecked && isPicked && !isAnswer && (
+                  <XCircle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Feedback & Explanation */}
+        {isChecked && (
+          <div
+            className={`p-4 rounded-xl border text-xs sm:text-sm leading-relaxed space-y-1 ${
+              isCorrect
+                ? "bg-emerald-500/10 border-emerald-500/35 text-emerald-200"
+                : "bg-amber-500/10 border-amber-500/35 text-amber-100"
+            }`}
+          >
+            <div className="font-bold font-mono flex items-center gap-1.5">
+              {isCorrect ? (
+                <>
+                  <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                  Chính xác!
+                </>
+              ) : (
+                <>
+                  <HelpCircle className="h-4 w-4 text-amber-400" />
+                  Sai ở câu {activeIdx + 1} ({currentQ.tag}) — Đáp án đúng là {String.fromCharCode(65 + currentQ.correctIndex)}
+                </>
+              )}
+            </div>
+            <p className="text-slate-200">{currentQ.explanation}</p>
+            {!isCorrect && (
+              <div className="pt-2 mt-2 border-t border-amber-500/25 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-mono text-amber-200">
+                  Đã lưu lỗi sai phần "{currentQ.tag}" để luyện tập ở Trang 3.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => triggerNavigateToPage3Mistakes()}
+                  className="px-2.5 py-1 rounded-md bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-[11px] flex items-center gap-1 transition"
+                >
+                  Luyện tập phần này ở Trang 3
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Action Footer */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[rgba(0,240,255,0.12)]">
+          <button
+            disabled={activeIdx === 0}
+            onClick={() => setActiveIdx((i) => Math.max(0, i - 1))}
+            className={`px-3.5 py-2 rounded-lg text-xs font-mono border transition ${
+              activeIdx === 0
+                ? "bg-[#0d1117] border-[rgba(0,240,255,0.1)] text-slate-600 cursor-not-allowed"
+                : "bg-[#0d1117] border-[rgba(0,240,255,0.25)] text-slate-200 hover:border-bento-accent"
+            }`}
+          >
+            ← Câu trước
+          </button>
+
+          <div className="flex items-center gap-2">
+            {!isChecked ? (
+              <button
+                disabled={selectedOption === undefined}
+                onClick={handleCheck}
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
+                  selectedOption === undefined
+                    ? "bg-slate-800 text-slate-500 cursor-not-allowed"
+                    : "bg-bento-accent text-slate-950 hover:shadow-[0_0_12px_rgba(0,240,255,0.45)]"
+                }`}
+              >
+                Kiểm tra đáp án
+              </button>
+            ) : (
+              activeIdx < questions.length - 1 && (
+                <button
+                  onClick={() => setActiveIdx((i) => i + 1)}
+                  className="px-4 py-2 rounded-lg bg-bento-accent text-slate-950 font-bold text-xs flex items-center gap-1 hover:shadow-[0_0_12px_rgba(0,240,255,0.45)] transition"
+                >
+                  Câu tiếp theo
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              )
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Right 4 cols: Question Navigator & Score */}
+      <div className="lg:col-span-4 space-y-4">
+        <div className="bg-[#05070a] border border-[rgba(0,240,255,0.2)] rounded-xl p-4 space-y-3">
+          <div className="flex items-center justify-between border-b border-[rgba(0,240,255,0.12)] pb-2.5">
+            <span className="text-xs font-bold text-white flex items-center gap-2">
+              <Award className="h-4 w-4 text-bento-accent" />
+              TIẾN ĐỘ BÀI TẬP
+            </span>
+            <span className="text-xs font-mono text-emerald-400 font-bold">
+              {correctCount}/{questions.length} đúng
+            </span>
+          </div>
+
+          <div className="grid grid-cols-5 gap-2">
+            {questions.map((q, i) => {
+              const checked = checkedQuestions[q.id];
+              const right = checked && selectedAnswers[q.id] === q.correctIndex;
+              const wrong = checked && selectedAnswers[q.id] !== q.correctIndex;
+              const current = activeIdx === i;
+
+              return (
+                <button
+                  key={q.id}
+                  onClick={() => setActiveIdx(i)}
+                  className={`py-2 rounded-lg text-xs font-mono font-bold border transition ${
+                    current
+                      ? "border-bento-accent ring-1 ring-bento-accent/50 bg-bento-accent/15 text-bento-accent"
+                      : right
+                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                      : wrong
+                      ? "bg-rose-500/15 border-rose-500/40 text-rose-300"
+                      : "bg-[#0d1117] border-[rgba(0,240,255,0.15)] text-[#8b949e] hover:text-white"
+                  }`}
+                >
+                  {i + 1}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="pt-2 border-t border-[rgba(0,240,255,0.12)] text-[11px] font-mono text-[#8b949e] flex justify-between">
+            <span>Đã trả lời: {answeredCount}/{questions.length}</span>
+            <span>
+              Tỉ lệ đúng:{" "}
+              {answeredCount > 0 ? Math.round((correctCount / answeredCount) * 100) : 0}%
+            </span>
+          </div>
+        </div>
+
+        <div className="bg-[#05070a] border border-[rgba(0,240,255,0.2)] rounded-xl p-4 space-y-2 text-xs text-slate-300 leading-relaxed">
+          <div className="font-bold text-bento-accent font-mono uppercase">
+            Mục tiêu bài tập
+          </div>
+          <p>
+            Củng cố kiến thức về hiện tượng quan sát, điều kiện tiến hành, bản chất hoá học và kĩ năng tính toán liên quan trực tiếp đến thí nghiệm <strong className="text-white">{experimentTitle}</strong>.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
